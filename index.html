@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Auth System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #0f172a; /* slate-900 */
+            color: #f8fafc;
+        }
+
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Animations */
+        .fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        .slide-up { animation: slideUp 0.4s ease-out forwards; }
+        .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* Glassmorphism containers */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7); /* slate-800 with opacity */
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Input styling */
+        .secure-input {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid #334155;
+            color: #f8fafc;
+            transition: all 0.2s;
+        }
+        .secure-input:focus {
+            border-color: #3b82f6; /* blue-500 */
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+            outline: none;
+        }
+
+        /* Toast notifications */
+        #toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .toast {
+            min-width: 300px;
+            padding: 16px;
+            border-radius: 8px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            animation: slideInRight 0.3s ease-out forwards;
+        }
+        .toast.success { background-color: #064e3b; border: 1px solid #059669; }
+        .toast.error { background-color: #7f1d1d; border: 1px solid #dc2626; }
+        .toast.info { background-color: #1e3a8a; border: 1px solid #2563eb; }
+
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+
+        /* Password strength indicator */
+        .strength-bar { height: 4px; border-radius: 2px; transition: all 0.3s; width: 0%; }
+        .strength-weak { background-color: #ef4444; width: 33%; }
+        .strength-medium { background-color: #eab308; width: 66%; }
+        .strength-strong { background-color: #22c55e; width: 100%; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col relative overflow-hidden">
+
+    <!-- Background decorative elements -->
+    <div class="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-600 rounded-full mix-blend-multiply filter blur-[128px] opacity-20 pointer-events-none"></div>
+    <div class="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-purple-600 rounded-full mix-blend-multiply filter blur-[128px] opacity-20 pointer-events-none"></div>
+
+    <!-- Navigation -->
+    <nav class="border-b border-slate-800 bg-slate-900/50 backdrop-blur-md relative z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center gap-2">
+                    <svg class="w-8 h-8 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                    <span class="font-bold text-xl tracking-tight">ZeroTrust Auth</span>
+                </div>
+                <div id="nav-user-menu" class="hidden flex items-center gap-4">
+                    <div class="text-sm text-slate-300">
+                        Logged in as <span id="nav-username" class="font-semibold text-white"></span>
+                    </div>
+                    <button onclick="App.logout()" class="text-sm bg-slate-800 hover:bg-slate-700 border border-slate-600 px-4 py-2 rounded-md transition">Logout</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow flex items-center justify-center p-4 relative z-10">
+        
+        <!-- ==================== VIEW 1: AUTHENTICATION (LOGIN/REGISTER) ==================== -->
+        <div id="view-auth" class="w-full max-w-md">
+            
+            <!-- Tab Navigation -->
+            <div class="flex mb-6 glass-panel p-1 rounded-lg">
+                <button id="tab-login" onclick="UI.switchTab('login')" class="flex-1 py-2 text-sm font-medium rounded-md bg-blue-600 text-white shadow transition-all">Login</button>
+                <button id="tab-register" onclick="UI.switchTab('register')" class="flex-1 py-2 text-sm font-medium rounded-md text-slate-400 hover:text-white transition-all">Register</button>
+            </div>
+
+            <!-- Login Form -->
+            <div id="form-login" class="glass-panel p-8 rounded-2xl shadow-2xl slide-up">
+                <h2 class="text-2xl font-bold mb-6">Welcome Back</h2>
+                <form onsubmit="App.handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">Username</label>
+                        <input type="text" id="login-username" class="secure-input w-full px-4 py-3 rounded-lg" required autocomplete="username">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">Password</label>
+                        <input type="password" id="login-password" class="secure-input w-full px-4 py-3 rounded-lg" required autocomplete="current-password">
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-lg transition shadow-[0_0_15px_rgba(37,99,235,0.4)] mt-4">
+                        Secure Login
+                    </button>
+                </form>
+            </div>
+
+            <!-- Register Form (Hidden by default) -->
+            <div id="form-register" class="glass-panel p-8 rounded-2xl shadow-2xl hidden">
+                <h2 class="text-2xl font-bold mb-2">Create Account</h2>
+                <p class="text-sm text-slate-400 mb-6">Passwords are hashed client-side before mock transmission.</p>
+                <form onsubmit="App.handleRegister(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">Username</label>
+                        <input type="text" id="reg-username" class="secure-input w-full px-4 py-3 rounded-lg" required minlength="3" pattern="[a-zA-Z0-9_]+" title="Alphanumeric and underscores only">
+                        <p class="text-xs text-slate-500 mt-1">Prevents basic SQLi via strict input pattern validation.</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">Password</label>
+                        <input type="password" id="reg-password" oninput="UI.checkPasswordStrength()" class="secure-input w-full px-4 py-3 rounded-lg" required minlength="8">
+                        
+                        <!-- Password Strength Indicator -->
+                        <div class="mt-2 h-1 w-full bg-slate-700 rounded-full overflow-hidden">
+                            <div id="pw-strength" class="strength-bar"></div>
+                        </div>
+                        <p id="pw-hint" class="text-xs text-slate-500 mt-1">Min 8 chars, 1 uppercase, 1 number.</p>
+                    </div>
+                    
+                    <div class="flex items-center mt-4 p-3 bg-slate-800/50 rounded-lg border border-slate-700">
+                        <input type="checkbox" id="reg-2fa" class="w-4 h-4 text-blue-600 bg-slate-900 border-slate-600 rounded focus:ring-blue-500 focus:ring-2">
+                        <label for="reg-2fa" class="ml-2 text-sm font-medium text-slate-300">Enable Two-Factor Auth (2FA)</label>
+                    </div>
+
+                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-lg transition shadow-[0_0_15px_rgba(79,70,229,0.4)] mt-4">
+                        Register Securely
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==================== VIEW 2: 2FA VERIFICATION ==================== -->
+        <div id="view-2fa" class="w-full max-w-md hidden">
+            <div class="glass-panel p-8 rounded-2xl shadow-2xl slide-up text-center">
+                <div class="w-16 h-16 bg-blue-900/50 rounded-full flex items-center justify-center mx-auto mb-4 border border-blue-500/30">
+                    <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"></path></svg>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Two-Factor Authentication</h2>
+                <p class="text-sm text-slate-400 mb-6">Enter the 6-digit code generated by your authenticator app.</p>
+                
+                <form onsubmit="App.handle2FA(event)">
+                    <input type="text" id="mfa-code" maxlength="6" pattern="\d{6}" class="secure-input w-full px-4 py-3 rounded-lg text-center tracking-[0.5em] text-2xl font-mono mb-4" placeholder="000000" required autocomplete="off">
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-lg transition">Verify Code</button>
+                    <button type="button" onclick="UI.showAuth()" class="w-full mt-3 text-slate-400 hover:text-white text-sm py-2">Cancel</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==================== VIEW 3: SECURE DASHBOARD ==================== -->
+        <div id="view-dashboard" class="w-full max-w-4xl hidden slide-up">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                
+                <!-- Profile Info -->
+                <div class="col-span-1 glass-panel p-6 rounded-2xl">
+                    <div class="flex items-center gap-4 mb-6 pb-6 border-b border-slate-700">
+                        <div class="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center text-xl font-bold uppercase" id="dash-avatar">U</div>
+                        <div>
+                            <h3 class="font-bold text-lg" id="dash-username">Username</h3>
+                            <span class="text-xs px-2 py-1 bg-green-900/50 text-green-400 border border-green-800 rounded-full inline-block mt-1">Authenticated</span>
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-4 text-sm">
+                        <div>
+                            <p class="text-slate-500 mb-1">Session Token (Mock JWT)</p>
+                            <code class="block bg-slate-900 p-2 rounded border border-slate-700 text-xs font-mono text-blue-400 break-all" id="dash-session">...</code>
+                        </div>
+                        <div>
+                            <p class="text-slate-500 mb-1">2FA Status</p>
+                            <div class="flex items-center gap-2" id="dash-2fa-status">
+                                <!-- Injected via JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Security Architecture -->
+                <div class="col-span-1 md:col-span-2 glass-panel p-6 rounded-2xl">
+                    <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Security Implementation Details
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+                            <h4 class="font-semibold text-blue-400 mb-1">1. Password Hashing (PBKDF2)</h4>
+                            <p class="text-sm text-slate-300">Passwords are never stored in plain text. This app uses the browser's Web Crypto API to implement <strong>PBKDF2</strong> with a random 16-byte salt, SHA-256, and 100,000 iterations to generate a cryptographic key. This resists brute-force and rainbow table attacks.</p>
+                        </div>
+                        
+                        <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+                            <h4 class="font-semibold text-green-400 mb-1">2. Input Validation & SQLi Prevention</h4>
+                            <p class="text-sm text-slate-300">Input validation regex (e.g., alphanumeric only) ensures strict data formatting. While there is no real SQL database here, in a real environment, using Parameterized Queries (Prepared Statements) totally mitigates SQL Injection by treating input as data, not executable code.</p>
+                        </div>
+
+                        <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+                            <h4 class="font-semibold text-yellow-400 mb-1">3. Secure Session Management</h4>
+                            <p class="text-sm text-slate-300">Upon successful login, a cryptographically secure random session token is generated using `crypto.getRandomValues()`. The client stores this in `sessionStorage` (cleared on browser close), simulating a secure HttpOnly cookie environment.</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container"></div>
+
+    <!-- Application Logic -->
+    <script>
+        /**
+         * ==========================================
+         * 1. CRYPTOGRAPHY UTILITIES (Web Crypto API)
+         * ==========================================
+         * Simulates secure backend hashing using native browser APIs.
+         */
+        const CryptoLib = {
+            // Generates a random 16-byte salt
+            generateSalt: () => {
+                return crypto.getRandomValues(new Uint8Array(16));
+            },
+
+            // Converts Uint8Array to Hex String
+            buf2hex: (buffer) => {
+                return Array.prototype.map.call(new Uint8Array(buffer), x => ('00' + x.toString(16)).slice(-2)).join('');
+            },
+
+            // Converts Hex String back to Uint8Array
+            hex2buf: (hexString) => {
+                const bytes = new Uint8Array(Math.ceil(hexString.length / 2));
+                for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hexString.substr(i * 2, 2), 16);
+                return bytes;
+            },
+
+            // Hashes a password with PBKDF2 (100,000 iterations)
+            hashPassword: async (password, saltBuffer) => {
+                const enc = new TextEncoder();
+                // Import the plain text password as a key material
+                const keyMaterial = await crypto.subtle.importKey(
+                    "raw", enc.encode(password), { name: "PBKDF2" }, false, ["deriveBits", "deriveKey"]
+                );
+                // Derive the actual hash using PBKDF2
+                const hashBuffer = await crypto.subtle.deriveBits(
+                    { name: "PBKDF2", salt: saltBuffer, iterations: 100000, hash: "SHA-256" },
+                    keyMaterial, 256
+                );
+                return CryptoLib.buf2hex(hashBuffer);
+            },
+
+            // Generates a random secure session token
+            generateSessionToken: () => {
+                const arr = new Uint8Array(32);
+                crypto.getRandomValues(arr);
+                return CryptoLib.buf2hex(arr);
+            },
+
+            // Generates a mock 6-digit TOTP code based on current time slot
+            generateMockTOTP: () => {
+                // For simulation purposes, we just generate a random 6 digit number
+                // In reality, this uses HMAC-SHA1 with the current Unix timestamp
+                return Math.floor(100000 + Math.random() * 900000).toString();
+            }
+        };
+
+        /**
+         * ==========================================
+         * 2. MOCK IN-MEMORY DATABASE
+         * ==========================================
+         * Simulates a backend SQL/NoSQL database.
+         */
+        const MockDB = {
+            users: [],      // Array of { username, hash, saltHex, has2FA }
+            sessions: {},   // Maps token -> username
+
+            // Simulated Parameterized Query for fetching a user
+            findUser: (username) => {
+                // Strict equality check prevents payload injection
+                return MockDB.users.find(u => u.username === username.toLowerCase());
+            },
+
+            // Create a new user record safely
+            createUser: (username, hash, saltHex, has2FA) => {
+                MockDB.users.push({
+                    username: username.toLowerCase(),
+                    hash: hash,
+                    saltHex: saltHex,
+                    has2FA: has2FA
+                });
+            },
+
+            // Session management
+            createSession: (username) => {
+                const token = CryptoLib.generateSessionToken();
+                MockDB.sessions[token] = username;
+                return token;
+            },
+            
+            destroySession: (token) => {
+                delete MockDB.sessions[token];
+            },
+
+            validateSession: (token) => {
+                return MockDB.sessions[token] || null;
+            }
+        };
+
+        /**
+         * ==========================================
+         * 3. UI CONTROLLER (Toast, Tabs, Transitions)
+         * ==========================================
+         */
+        const UI = {
+            showToast: (message, type = 'info') => {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                toast.className = `toast ${type}`;
+                
+                let icon = '';
+                if(type === 'success') icon = '<svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+                if(type === 'error') icon = '<svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>';
+                if(type === 'info') icon = '<svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>';
+
+                toast.innerHTML = `${icon} <span class="text-white text-sm font-medium">${message}</span>`;
+                container.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.animation = 'fadeOut 0.3s ease-out forwards';
+                    setTimeout(() => toast.remove(), 300);
+                }, 4000);
+            },
+
+            switchTab: (tab) => {
+                const loginBtn = document.getElementById('tab-login');
+                const regBtn = document.getElementById('tab-register');
+                const loginForm = document.getElementById('form-login');
+                const regForm = document.getElementById('form-register');
+
+                if (tab === 'login') {
+                    loginBtn.className = "flex-1 py-2 text-sm font-medium rounded-md bg-blue-600 text-white shadow transition-all";
+                    regBtn.className = "flex-1 py-2 text-sm font-medium rounded-md text-slate-400 hover:text-white transition-all";
+                    loginForm.classList.remove('hidden');
+                    loginForm.classList.add('slide-up');
+                    regForm.classList.add('hidden');
+                } else {
+                    regBtn.className = "flex-1 py-2 text-sm font-medium rounded-md bg-blue-600 text-white shadow transition-all";
+                    loginBtn.className = "flex-1 py-2 text-sm font-medium rounded-md text-slate-400 hover:text-white transition-all";
+                    regForm.classList.remove('hidden');
+                    regForm.classList.add('slide-up');
+                    loginForm.classList.add('hidden');
+                }
+            },
+
+            checkPasswordStrength: () => {
+                const pw = document.getElementById('reg-password').value;
+                const bar = document.getElementById('pw-strength');
+                
+                let strength = 0;
+                if (pw.length >= 8) strength++;
+                if (/[A-Z]/.test(pw)) strength++;
+                if (/[0-9]/.test(pw)) strength++;
+                if (/[^A-Za-z0-9]/.test(pw)) strength++; // Special char
+
+                bar.className = 'strength-bar'; // Reset
+                if (pw.length === 0) {
+                    bar.style.width = '0%';
+                } else if (strength <= 1) {
+                    bar.classList.add('strength-weak');
+                } else if (strength === 2 || strength === 3) {
+                    bar.classList.add('strength-medium');
+                } else {
+                    bar.classList.add('strength-strong');
+                }
+            },
+
+            showAuth: () => {
+                document.getElementById('view-auth').classList.remove('hidden');
+                document.getElementById('view-2fa').classList.add('hidden');
+                document.getElementById('view-dashboard').classList.add('hidden');
+                document.getElementById('nav-user-menu').classList.add('hidden');
+            },
+
+            show2FA: () => {
+                document.getElementById('view-auth').classList.add('hidden');
+                document.getElementById('view-2fa').classList.remove('hidden');
+                document.getElementById('mfa-code').value = '';
+                document.getElementById('mfa-code').focus();
+            },
+
+            showDashboard: (username, token, has2FA) => {
+                document.getElementById('view-auth').classList.add('hidden');
+                document.getElementById('view-2fa').classList.add('hidden');
+                document.getElementById('view-dashboard').classList.remove('hidden');
+                
+                // Populate Dashboard
+                document.getElementById('nav-user-menu').classList.remove('hidden');
+                document.getElementById('nav-username').textContent = username;
+                document.getElementById('dash-username').textContent = username;
+                document.getElementById('dash-avatar').textContent = username.charAt(0);
+                document.getElementById('dash-session').textContent = token;
+                
+                const mfaStatus = document.getElementById('dash-2fa-status');
+                if(has2FA) {
+                    mfaStatus.innerHTML = `<svg class="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> <span class="text-green-500 font-medium">Enabled & Verified</span>`;
+                } else {
+                    mfaStatus.innerHTML = `<svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg> <span class="text-slate-400">Disabled</span>`;
+                }
+            },
+
+            shakeElement: (id) => {
+                const el = document.getElementById(id);
+                el.classList.remove('shake');
+                void el.offsetWidth; // Trigger reflow
+                el.classList.add('shake');
+            }
+        };
+
+        /**
+         * ==========================================
+         * 4. MAIN APPLICATION CONTROLLER
+         * ==========================================
+         */
+        const App = {
+            // Temporary state for 2FA flow
+            pendingLoginUser: null,
+            expected2FACode: null,
+
+            handleRegister: async (e) => {
+                e.preventDefault();
+                const user = document.getElementById('reg-username').value.trim();
+                const pass = document.getElementById('reg-password').value;
+                const has2FA = document.getElementById('reg-2fa').checked;
+
+                // Basic Validation (Frontend mimicking backend logic)
+                if (MockDB.findUser(user)) {
+                    UI.showToast('Username already exists.', 'error');
+                    UI.shakeElement('form-register');
+                    return;
+                }
+
+                // Password complexity check
+                if (pass.length < 8 || !/[A-Z]/.test(pass) || !/[0-9]/.test(pass)) {
+                    UI.showToast('Password does not meet complexity requirements.', 'error');
+                    UI.shakeElement('form-register');
+                    return;
+                }
+
+                // Cryptographic operations (Simulating Backend)
+                try {
+                    const salt = CryptoLib.generateSalt();
+                    const hashHex = await CryptoLib.hashPassword(pass, salt);
+                    const saltHex = CryptoLib.buf2hex(salt);
+
+                    MockDB.createUser(user, hashHex, saltHex, has2FA);
+
+                    UI.showToast('Account registered successfully! Please login.', 'success');
+                    
+                    // Clear form & switch to login
+                    e.target.reset();
+                    UI.checkPasswordStrength();
+                    UI.switchTab('login');
+                    document.getElementById('login-username').value = user;
+
+                } catch (err) {
+                    console.error("Registration error:", err);
+                    UI.showToast('A cryptographic error occurred.', 'error');
+                }
+            },
+
+            handleLogin: async (e) => {
+                e.preventDefault();
+                const user = document.getElementById('login-username').value.trim();
+                const pass = document.getElementById('login-password').value;
+
+                // Attempt to fetch user securely
+                const dbUser = MockDB.findUser(user);
+
+                // Timing Attack mitigation conceptualization:
+                // We should always perform the hash calculation even if user doesn't exist
+                // so the response time is the same. (Simulated here by doing dummy work)
+                
+                if (!dbUser) {
+                    // Dummy hash to equalize time
+                    await CryptoLib.hashPassword(pass, CryptoLib.generateSalt());
+                    UI.showToast('Invalid username or password.', 'error');
+                    UI.shakeElement('form-login');
+                    return;
+                }
+
+                try {
+                    // Re-hash provided password with the stored salt
+                    const saltBuffer = CryptoLib.hex2buf(dbUser.saltHex);
+                    const calculatedHash = await CryptoLib.hashPassword(pass, saltBuffer);
+
+                    // Secure string comparison
+                    if (calculatedHash !== dbUser.hash) {
+                        UI.showToast('Invalid username or password.', 'error');
+                        UI.shakeElement('form-login');
+                        return;
+                    }
+
+                    // Authentication Step 1 Passed
+                    if (dbUser.has2FA) {
+                        // Init 2FA Flow
+                        App.pendingLoginUser = dbUser.username;
+                        App.expected2FACode = CryptoLib.generateMockTOTP();
+                        
+                        UI.show2FA();
+                        
+                        // SIMULATION: Show the user their phone code via Toast
+                        setTimeout(() => {
+                            UI.showToast(`[Authenticator App] Your code is: <b class="font-mono text-lg ml-2">${App.expected2FACode}</b>`, 'info');
+                        }, 500);
+
+                    } else {
+                        // Immediate Login
+                        App.completeLogin(dbUser.username, false);
+                    }
+
+                } catch (err) {
+                    console.error("Login error:", err);
+                    UI.showToast('A cryptographic error occurred.', 'error');
+                }
+            },
+
+            handle2FA: (e) => {
+                e.preventDefault();
+                const inputCode = document.getElementById('mfa-code').value;
+
+                if (inputCode === App.expected2FACode) {
+                    App.completeLogin(App.pendingLoginUser, true);
+                    App.pendingLoginUser = null;
+                    App.expected2FACode = null;
+                } else {
+                    UI.showToast('Invalid Authenticator Code.', 'error');
+                    UI.shakeElement('view-2fa');
+                    document.getElementById('mfa-code').value = '';
+                }
+            },
+
+            completeLogin: (username, is2FA) => {
+                // Generate and store session token
+                const token = MockDB.createSession(username);
+                sessionStorage.setItem('secureAuthToken', token);
+                
+                UI.showToast('Authentication successful.', 'success');
+                
+                // Clear inputs
+                document.getElementById('login-password').value = '';
+                
+                UI.showDashboard(username, token, is2FA);
+            },
+
+            logout: () => {
+                const token = sessionStorage.getItem('secureAuthToken');
+                if (token) {
+                    MockDB.destroySession(token);
+                    sessionStorage.removeItem('secureAuthToken');
+                }
+                UI.showToast('Logged out successfully.', 'info');
+                UI.showAuth();
+            },
+
+            // Check if user is already logged in on page load
+            checkSession: () => {
+                const token = sessionStorage.getItem('secureAuthToken');
+                if (token) {
+                    const username = MockDB.validateSession(token);
+                    if (username) {
+                        // Assuming they had 2FA if they enabled it (shortcut for demo)
+                        const dbUser = MockDB.findUser(username);
+                        UI.showDashboard(username, token, dbUser ? dbUser.has2FA : false);
+                        return;
+                    } else {
+                        // Invalid token
+                        sessionStorage.removeItem('secureAuthToken');
+                    }
+                }
+                UI.showAuth();
+            }
+        };
+
+        // Initialize App on load
+        window.addEventListener('DOMContentLoaded', () => {
+            // Create a default demo account
+            (async () => {
+                const salt = CryptoLib.generateSalt();
+                const hash = await CryptoLib.hashPassword('Admin123!', salt);
+                MockDB.createUser('admin', hash, CryptoLib.buf2hex(salt), true);
+                
+                // Check if already logged in via SessionStorage
+                App.checkSession();
+                
+                // Optional: Show hint toast
+                setTimeout(() => {
+                    if (document.getElementById('view-auth').classList.contains('hidden') === false) {
+                        UI.showToast('Demo Account: username: <b>admin</b>, password: <b>Admin123!</b>', 'info');
+                    }
+                }, 1000);
+            })();
+        });
+
+    </script>
+</body>
+</html>
